@@ -88,10 +88,21 @@ func (n *Node) InnerText() string {
 // XML parsers otherwise normalize them to line feeds.
 var xmlTextEscaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", "\r", "&#13;")
 
+func escapeXMLText(text string) string {
+	text = strings.Map(func(r rune) rune {
+		// XML 1.0 excludes these characters even in character references.
+		if (r < 0x20 && r != '\t' && r != '\n' && r != '\r') || r == '\uFFFE' || r == '\uFFFF' {
+			return '\uFFFD'
+		}
+		return r
+	}, text)
+	return xmlTextEscaper.Replace(text)
+}
+
 func outputXML(b *strings.Builder, n *Node, level int, skip bool) {
 	level++
 	if n.Type == TextNode {
-		b.WriteString(xmlTextEscaper.Replace(formatValue(n.value)))
+		b.WriteString(escapeXMLText(formatValue(n.value)))
 		return
 	}
 	if v := reflect.ValueOf(n.value); v.Kind() == reflect.Slice {
@@ -123,7 +134,8 @@ func outputXML(b *strings.Builder, n *Node, level int, skip bool) {
 	}
 }
 
-// OutputXML prints the XML string.
+// OutputXML prints the XML string. Characters excluded from XML 1.0 text
+// are replaced with U+FFFD.
 func (n *Node) OutputXML() string {
 	var b strings.Builder
 	b.WriteString(`<?xml version="1.0" encoding="utf-8"?>`)
