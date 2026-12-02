@@ -367,6 +367,25 @@ func TestNullTextUsesJSONSpelling(t *testing.T) {
 	}
 }
 
+func TestOutputXMLReplacesInvalidTextCharacters(t *testing.T) {
+	doc, err := parseString(`{"v":"First page\fSecond page\uffff\t\n<end> 🌿"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded struct {
+		V string `xml:"v"`
+	}
+	if err := xml.Unmarshal([]byte(doc.OutputXML()), &decoded); err != nil {
+		t.Fatalf("OutputXML() is not well-formed XML: %v", err)
+	}
+	if want := "First page\uFFFDSecond page\uFFFD\t\n<end> 🌿"; decoded.V != want {
+		t.Errorf("decoded text = %q, want %q", decoded.V, want)
+	}
+	if got, want := doc.InnerText(), "First page\fSecond page\uFFFF\t\n<end> 🌿"; got != want {
+		t.Errorf("InnerText() = %q, want %q", got, want)
+	}
+}
+
 func TestOutputXMLPreservesCarriageReturns(t *testing.T) {
 	doc, err := Parse(strings.NewReader(`{"v":"a\rb\r\nc\td\ne & < >"}`))
 	if err != nil {
