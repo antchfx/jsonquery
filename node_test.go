@@ -410,3 +410,43 @@ func TestOutputXMLPreservesCarriageReturns(t *testing.T) {
 		t.Errorf("decoded text=%q, want%q", got.String(), want)
 	}
 }
+
+func TestOutputXMLSanitizesElementNames(t *testing.T) {
+	doc, err := Parse(strings.NewReader(`{"@type":"x","1abc":1,"a b":2,"a<b":3,"a&b":4,"-a":5,"valid-name_1.x":6}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := doc.OutputXML()
+	want := `<?xml version="1.0" encoding="utf-8"?><root><_-a>5</_-a><_1abc>1</_1abc><_type>x</_type><a_b>2</a_b><a_b>4</a_b><a_b>3</a_b><valid-name_1.x>6</valid-name_1.x></root>`
+	if out != want {
+		t.Fatalf("OutputXML() = %s, want %s", out, want)
+	}
+	// The output must be well-formed XML.
+	d := xml.NewDecoder(strings.NewReader(out))
+	for {
+		_, err := d.Token()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatalf("OutputXML() is not well-formed XML: %v", err)
+		}
+	}
+}
+
+func TestOutputXMLKeepsEmptyArray(t *testing.T) {
+	for input, want := range map[string]string{
+		`{"b":[]}`:   `<?xml version="1.0" encoding="utf-8"?><root><b></b></root>`,
+		`{"a":[[]]}`: `<?xml version="1.0" encoding="utf-8"?><root><a></a></root>`,
+		`[[]]`:       `<?xml version="1.0" encoding="utf-8"?><root><element></element></root>`,
+		`{"a b":[]}`: `<?xml version="1.0" encoding="utf-8"?><root><a_b></a_b></root>`,
+	} {
+		doc, err := Parse(strings.NewReader(input))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := doc.OutputXML(); got != want {
+			t.Errorf("OutputXML(%s) = %s, want %s", input, got, want)
+		}
+	}
+}

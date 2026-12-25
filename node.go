@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"sort"
 	"strings"
+	"unicode"
 )
 
 // A NodeType is the type of a Node.
@@ -99,6 +100,37 @@ func escapeXMLText(text string) string {
 	return xmlTextEscaper.Replace(text)
 }
 
+// xmlElementName converts a JSON object key to a valid XML element name.
+// Keys that are already valid names are returned unchanged. Any other
+// character is replaced with "_", and a name that would not start with a
+// letter, "_" or ":" is prefixed with "_", so "@type" becomes "_type" and
+// "1abc" becomes "_1abc". An empty key becomes "element".
+func xmlElementName(name string) string {
+	if name == "" {
+		return "element"
+	}
+	var b strings.Builder
+	for i, r := range name {
+		switch {
+		case r == '_' || r == ':' || unicode.IsLetter(r):
+			b.WriteRune(r)
+		case i > 0 && (r == '-' || r == '.' || unicode.IsDigit(r) ||
+			unicode.Is(unicode.Mn, r) || unicode.Is(unicode.Mc, r)):
+			b.WriteRune(r)
+		case i == 0:
+			// A digit, "-" or "." may not start a name but is kept
+			// after the "_" prefix; anything else is replaced.
+			b.WriteByte('_')
+			if r == '-' || r == '.' || unicode.IsDigit(r) {
+				b.WriteRune(r)
+			}
+		default:
+			b.WriteByte('_')
+		}
+	}
+	return b.String()
+}
+
 func outputXML(b *strings.Builder, n *Node, level int, skip bool) {
 	level++
 	if n.Type == TextNode {
@@ -106,9 +138,13 @@ func outputXML(b *strings.Builder, n *Node, level int, skip bool) {
 		return
 	}
 	if v := reflect.ValueOf(n.value); v.Kind() == reflect.Slice {
-		tag := n.Data
-		if tag == "" {
-			tag = "element"
+		tag := xmlElementName(n.Data)
+		if n.FirstChild == nil && !skip {
+			// An empty array still has a key to report; an empty
+			// array nested in another array is already wrapped in
+			// its parent element's tag.
+			b.WriteString("<" + tag + "></" + tag + ">")
+			return
 		}
 		for child := n.FirstChild; child != nil; child = child.NextSibling {
 			b.WriteString("<" + tag + ">")
@@ -116,11 +152,8 @@ func outputXML(b *strings.Builder, n *Node, level int, skip bool) {
 			b.WriteString("</" + tag + ">")
 		}
 	} else {
-		d := n.Data
+		d := xmlElementName(n.Data)
 		if !skip {
-			if d == "" {
-				d = "element"
-			}
 			b.WriteString("<" + d + ">")
 		}
 		if reflect.TypeOf(n.value) != nil {
@@ -135,7 +168,8 @@ func outputXML(b *strings.Builder, n *Node, level int, skip bool) {
 }
 
 // OutputXML prints the XML string. Characters excluded from XML 1.0 text
-// are replaced with U+FFFD.
+// are replaced with U+FFFD, and object keys that are not valid XML element
+// names are sanitized as described for xmlElementName.
 func (n *Node) OutputXML() string {
 	var b strings.Builder
 	b.WriteString(`<?xml version="1.0" encoding="utf-8"?>`)
