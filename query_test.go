@@ -232,6 +232,15 @@ func TestStringRepresentation(t *testing.T) {
 	}
 }
 
+func TestQueryComplexValueWithHTMLCharacters(t *testing.T) {
+	doc, err := parseString(`{"books":[{"title":"R&D","tags":["a<b","c>d"]},{"title":"Go","tags":[]}]}`)
+	require.NoError(t, err)
+
+	require.Equal(t, `["a<b","c>d"]`, CreateXPathNavigator(FindOne(doc, "//tags")).Value())
+	require.Len(t, Find(doc, "//tags[contains(.,'a<b')]"), 1)
+	require.Len(t, Find(doc, "//books/*[contains(.,'R&D')]"), 1)
+}
+
 var BooksExample string = `{
 	"store": {
 	  "book": [

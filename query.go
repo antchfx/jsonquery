@@ -3,6 +3,7 @@ package jsonquery
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"unsafe"
 
 	"github.com/antchfx/xpath"
@@ -107,12 +108,15 @@ func (a *NodeNavigator) Value() string {
 	if v, ok := a.cur.value.(string); ok {
 		return v
 	}
-	buf, err := json.Marshal(a.cur.value)
-	if err != nil {
+	var b strings.Builder
+	enc := json.NewEncoder(&b)
+	// Keep the characters &, < and > as they are, json.Marshal would escape them.
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(a.cur.value); err != nil {
 		// Keep the raw value
 		return fmt.Sprintf("%v", a.cur.value)
 	}
-	return string(buf)
+	return strings.TrimSuffix(b.String(), "\n")
 }
 
 func (a *NodeNavigator) GetValue() interface{} {
