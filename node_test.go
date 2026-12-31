@@ -367,6 +367,26 @@ func TestNullTextUsesJSONSpelling(t *testing.T) {
 	}
 }
 
+func TestOutputXMLPreservesNullChildren(t *testing.T) {
+	doc, err := parseString(`{"city":null,"items":[null,"",false]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded struct {
+		City  string   `xml:"city"`
+		Items []string `xml:"items"`
+	}
+	if err := xml.Unmarshal([]byte(doc.OutputXML()), &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if decoded.City != "null" {
+		t.Errorf("city = %q, want null", decoded.City)
+	}
+	if want := []string{"null", "", "false"}; !reflect.DeepEqual(decoded.Items, want) {
+		t.Errorf("items = %q, want %q", decoded.Items, want)
+	}
+}
+
 func TestOutputXMLReplacesInvalidTextCharacters(t *testing.T) {
 	doc, err := parseString(`{"v":"First page\fSecond page\uffff\t\n<end> 🌿"}`)
 	if err != nil {
