@@ -123,10 +123,8 @@ func outputXML(b *strings.Builder, n *Node, level int, skip bool) {
 			}
 			b.WriteString("<" + d + ">")
 		}
-		if reflect.TypeOf(n.value) != nil {
-			for child := n.FirstChild; child != nil; child = child.NextSibling {
-				outputXML(b, child, level, false)
-			}
+		for child := n.FirstChild; child != nil; child = child.NextSibling {
+			outputXML(b, child, level, false)
 		}
 		if !skip {
 			b.WriteString("</" + d + ">")
